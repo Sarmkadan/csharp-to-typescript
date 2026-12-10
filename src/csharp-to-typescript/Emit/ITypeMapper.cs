@@ -93,24 +93,8 @@ public sealed class DefaultTypeMapper : ITypeMapper
     /// <inheritdoc />
     public string Map(ITypeSymbol type, NullableAnnotation nullableAnnotation = NullableAnnotation.None)
     {
-        if (type is null)
-        {
-            throw new System.ArgumentNullException(nameof(type));
-        }
-
-        if (type is IErrorTypeSymbol)
-        {
-            throw new System.ArgumentException($"Cannot map unresolved type '{type.ToDisplayString()}'");
-        }
-
-        var mapped = MapCore(type);
-
-        if (IsNullable(type, nullableAnnotation) && !_options.NullableAsOptional)
-        {
-            mapped += " | null";
-        }
-
-        return mapped;
+        // NullableAsOptional turns a nullable member into an optional one, so only the member type drops `| null`.
+        return MapWithNullability(type, nullableAnnotation, includeNull: !_options.NullableAsOptional);
     }
 
     /// <inheritdoc />
@@ -382,8 +366,34 @@ public sealed class DefaultTypeMapper : ITypeMapper
 
     /// <summary>
     /// Maps an element or value type, honouring its own nullable annotation (e.g. <c>string?</c> in <c>List&lt;string?&gt;</c>).
+    /// <see cref="GeneratorOptions.NullableAsOptional"/> does not apply here, because an element cannot be optional.
     /// </summary>
-    private string MapElement(ITypeSymbol element) => Map(element, element.NullableAnnotation);
+    private string MapElement(ITypeSymbol element) => MapWithNullability(element, element.NullableAnnotation, includeNull: true);
+
+    /// <summary>
+    /// Validates <paramref name="type"/> and maps it, appending <c>| null</c> when it is nullable and <paramref name="includeNull"/> is set.
+    /// </summary>
+    private string MapWithNullability(ITypeSymbol type, NullableAnnotation nullableAnnotation, bool includeNull)
+    {
+        if (type is null)
+        {
+            throw new System.ArgumentNullException(nameof(type));
+        }
+
+        if (type is IErrorTypeSymbol)
+        {
+            throw new System.ArgumentException($"Cannot map unresolved type '{type.ToDisplayString()}'");
+        }
+
+        var mapped = MapCore(type);
+
+        if (includeNull && IsNullable(type, nullableAnnotation))
+        {
+            mapped += " | null";
+        }
+
+        return mapped;
+    }
 
     private static string WrapElement(string element) => element.Contains(" | ") ? $"({element})" : element;
 

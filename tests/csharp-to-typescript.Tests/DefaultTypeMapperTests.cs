@@ -72,6 +72,34 @@ public class DefaultTypeMapperTests
         Assert.Equal("number", MapProperty(ProbeCompilation, "D", options));
     }
 
+    private const string NullableAsOptionalSource = """
+        using System.Collections.Generic;
+
+        class Probe
+        {
+            public string? Top { get; set; }
+            public string?[] Array { get; set; }
+            public List<int?> List { get; set; }
+            public Dictionary<string, string?> Dict { get; set; }
+            public (string?, int) Tuple { get; set; }
+        }
+        """;
+
+    private static readonly CSharpCompilation NullableAsOptionalCompilation = TestCompilation.Create(NullableAsOptionalSource);
+
+    [Theory]
+    [InlineData("Top", "string")]
+    [InlineData("Array", "(string | null)[]")]
+    [InlineData("List", "(number | null)[]")]
+    [InlineData("Dict", "Record<string, string | null>")]
+    [InlineData("Tuple", "[string | null, number]")]
+    public void Map_NullableAsOptional_KeepsNullInNestedTypes(string propertyName, string expected)
+    {
+        var options = new GeneratorOptions { NullableAsOptional = true };
+
+        Assert.Equal(expected, MapProperty(NullableAsOptionalCompilation, propertyName, options));
+    }
+
     [Fact]
     public void IsNullable_AnnotatedReference_ReturnsTrue()
     {
