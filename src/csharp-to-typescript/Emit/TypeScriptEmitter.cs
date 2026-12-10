@@ -64,7 +64,7 @@ public sealed class TypeScriptEmitter
 
             if (level > 0 && ExportAttributeInfo.TryGet(current) is not null)
             {
-                extends = ResolveTypeName(current);
+                extends = TypeScriptNames.For(current);
                 break;
             }
 
@@ -209,12 +209,12 @@ public sealed class TypeScriptEmitter
 
         var enums = unique
             .Where(type => type.TypeKind == TypeKind.Enum)
-            .OrderBy(ResolveTypeName, System.StringComparer.Ordinal)
+            .OrderBy(TypeScriptNames.For, System.StringComparer.Ordinal)
             .ToList();
 
         var interfaces = unique
             .Where(type => type.TypeKind is TypeKind.Class or TypeKind.Struct or TypeKind.Interface)
-            .OrderBy(ResolveTypeName, System.StringComparer.Ordinal)
+            .OrderBy(TypeScriptNames.For, System.StringComparer.Ordinal)
             .ToList();
 
         var builder = new StringBuilder();
@@ -303,13 +303,7 @@ public sealed class TypeScriptEmitter
     /// </summary>
     private static void ResolveExportInfo(INamedTypeSymbol type, out string name, out bool export)
     {
-        name = ResolveTypeName(type);
+        name = TypeScriptNames.For(type);
         export = ExportAttributeInfo.TryGet(type)?.Export ?? true;
     }
-
-    /// <summary>
-    /// Returns the <c>Name</c> of <c>[TypeScriptExport]</c>, falling back to the C# type name.
-    /// </summary>
-    private static string ResolveTypeName(INamedTypeSymbol type) =>
-        ExportAttributeInfo.TryGet(type)?.Name is { Length: > 0 } name ? name : type.Name;
 }

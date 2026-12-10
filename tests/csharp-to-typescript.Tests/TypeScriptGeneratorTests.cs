@@ -187,6 +187,51 @@ public class TypeScriptGeneratorTests
             second.RunResult.GeneratedTrees.Select(tree => tree.ToString()));
     }
 
+    [Fact]
+    public void Run_RenamedTypes_DeclarationsAndReferencesUseExportName()
+    {
+        const string source = """
+            using System.Collections.Generic;
+            using CSharpToTypeScript;
+
+            [TypeScriptExport(Name = "Order")]
+            public record OrderDto(string Customer);
+
+            [TypeScriptExport(Name = "Status")]
+            public enum OrderStatus { Pending, Paid }
+
+            [TypeScriptExport]
+            public record Basket(
+                OrderDto Main,
+                List<OrderDto> Items,
+                Dictionary<string, OrderDto> ByKey,
+                OrderStatus State,
+                OrderStatus? Previous,
+                (OrderDto, int) Pair);
+            """;
+
+        var run = GeneratorTestHost.Run(source);
+
+        Assert.Equal(
+            TypeScriptEmitter.Header + Lines(
+                "",
+                "export type Status = \"Pending\" | \"Paid\";",
+                "",
+                "export interface Basket {",
+                "  main: Order;",
+                "  items: Order[];",
+                "  byKey: Record<string, Order>;",
+                "  state: Status;",
+                "  previous: Status | null;",
+                "  pair: [Order, number];",
+                "}",
+                "",
+                "export interface Order {",
+                "  customer: string;",
+                "}"),
+            run.Content);
+    }
+
     /// <summary>
     /// The README "Quick start" types.ts: enums first, then interfaces sorted by name, behind the emitter header.
     /// </summary>

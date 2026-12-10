@@ -153,7 +153,7 @@ public sealed class TypeScriptGenerator : IIncrementalGenerator
 
         foreach (var type in types.OrderBy(type => type.ToDisplayString(), StringComparer.Ordinal))
         {
-            var name = TypeScriptNameFor(type);
+            var name = TypeScriptNames.For(type);
             if (seen.TryGetValue(name, out var first))
             {
                 context.ReportDiagnostic(Diagnostics.Create(
@@ -175,10 +175,6 @@ public sealed class TypeScriptGenerator : IIncrementalGenerator
         var outputFile = ExportAttributeInfo.TryGet(type)?.OutputFile;
         return outputFile is { Length: > 0 } ? outputFile : options.OutputFile;
     }
-
-    /// <summary>TypeScript name for a type, matching the emitter: explicit <c>Name</c> argument or the C# name.</summary>
-    private static string TypeScriptNameFor(INamedTypeSymbol type) =>
-        ExportAttributeInfo.TryGet(type)?.Name is { Length: > 0 } name ? name : type.Name;
 
     /// <summary>Hint name made of the sanitized output path plus its hash, so distinct paths never collide.</summary>
     private static string HintNameFor(string path)

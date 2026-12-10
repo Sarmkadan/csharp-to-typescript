@@ -278,7 +278,7 @@ public sealed class DefaultTypeMapper : ITypeMapper
 
         if (type.TypeKind == TypeKind.Enum)
         {
-            return type.Name;
+            return TypeScriptNames.For(type);
         }
 
         // byte[] is handled before the generic array branch in MapComposite: it is transported as base64.
@@ -333,7 +333,7 @@ public sealed class DefaultTypeMapper : ITypeMapper
                 return "void";
 
             default:
-                return MapComposite(type) ?? type.Name;
+                return MapComposite(type) ?? TypeScriptNames.For(type);
         }
     }
 

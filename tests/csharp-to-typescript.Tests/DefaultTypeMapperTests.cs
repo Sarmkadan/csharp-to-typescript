@@ -155,6 +155,49 @@ public class DefaultTypeMapperTests
         Assert.Same(orderStatus, single);
     }
 
+    private const string RenamedSource = """
+        using System.Collections.Generic;
+        using CSharpToTypeScript;
+
+        [TypeScriptExport(Name = "Order")]
+        class OrderDto { }
+
+        [TypeScriptExport(Name = "Status")]
+        enum OrderStatus { X }
+
+        class UnnamedDto { }
+
+        class Probe
+        {
+            public OrderDto Direct { get; set; }
+            public OrderDto? NullableRef { get; set; }
+            public OrderStatus EnumValue { get; set; }
+            public OrderStatus? NullableEnum { get; set; }
+            public OrderDto[] ArrayItems { get; set; }
+            public List<OrderDto> ListItems { get; set; }
+            public Dictionary<string, OrderDto> DictValues { get; set; }
+            public (OrderDto, OrderStatus) TupleItem { get; set; }
+            public UnnamedDto Unnamed { get; set; }
+        }
+        """;
+
+    private static readonly CSharpCompilation RenamedCompilation = TestCompilation.Create(RenamedSource);
+
+    [Theory]
+    [InlineData("Direct", "Order")]
+    [InlineData("NullableRef", "Order | null")]
+    [InlineData("EnumValue", "Status")]
+    [InlineData("NullableEnum", "Status | null")]
+    [InlineData("ArrayItems", "Order[]")]
+    [InlineData("ListItems", "Order[]")]
+    [InlineData("DictValues", "Record<string, Order>")]
+    [InlineData("TupleItem", "[Order, Status]")]
+    [InlineData("Unnamed", "UnnamedDto")]
+    public void Map_RenamedUserType_UsesExportName(string propertyName, string expected)
+    {
+        Assert.Equal(expected, MapProperty(RenamedCompilation, propertyName, new GeneratorOptions()));
+    }
+
     private static string MapProperty(CSharpCompilation compilation, string propertyName, GeneratorOptions options)
     {
         var mapper = new DefaultTypeMapper(options);
