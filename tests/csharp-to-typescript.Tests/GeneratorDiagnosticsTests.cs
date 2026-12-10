@@ -125,6 +125,53 @@ public class GeneratorDiagnosticsTests
         Assert.Contains("export type OrderStatus = \"Pending\" | \"Paid\" | \"Shipped\";", output.Content);
     }
 
+    [Theory]
+    [InlineData("   ")]
+    [InlineData("./")]
+    [InlineData(@"bad\0name.ts")]
+    public void Run_InvalidAttributeOutputFile_ReportsInvalidOptionAndUsesDefault(string literalContent)
+    {
+        var source = $$"""
+            using CSharpToTypeScript;
+
+            [TypeScriptExport(OutputFile = "{{literalContent}}")]
+            public record OrderDto(string Customer);
+            """;
+
+        var run = GeneratorTestHost.Run(source);
+
+        var invalid = Assert.Single(Filter(run, TypeScriptGenerator.InvalidOptionDiagnosticId));
+        Assert.Equal(DiagnosticSeverity.Warning, invalid.Severity);
+        Assert.True(invalid.Location.IsInSource);
+        Assert.Contains("OrderDto", invalid.GetMessage());
+        Assert.Contains("Generated/types.ts", invalid.GetMessage());
+
+        var output = Assert.Single(run.Outputs);
+        Assert.Equal("Generated/types.ts", output.Path);
+        Assert.Contains("export interface OrderDto {", output.Content);
+    }
+
+    [Fact]
+    public void Run_SameNameAttributeOutputFileInDifferentSpellings_ReportsDuplicateName()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport(Name = "Shared", OutputFile = "admin/types.ts")]
+            public class Alpha { }
+
+            [TypeScriptExport(Name = "Shared", OutputFile = @"admin\types.ts")]
+            public class Beta { }
+            """;
+
+        var run = GeneratorTestHost.Run(source);
+
+        var duplicate = Assert.Single(Filter(run, TypeScriptGenerator.DuplicateNameDiagnosticId));
+        Assert.Equal(DiagnosticSeverity.Error, duplicate.Severity);
+        Assert.Contains("'Shared'", duplicate.GetMessage());
+        Assert.Single(run.Outputs);
+    }
+
     [Fact]
     public void Run_CleanInput_ProducesNoDiagnostics()
     {

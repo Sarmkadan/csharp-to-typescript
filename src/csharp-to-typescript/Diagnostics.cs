@@ -41,7 +41,7 @@ internal static class Diagnostics
         isEnabledByDefault: true,
         helpLinkUri: HelpLinkUri);
 
-    /// <summary>CSTS004: a <c>CSharpToTypeScript_*</c> MSBuild property has a value that cannot be parsed.</summary>
+    /// <summary>CSTS004: a <c>CSharpToTypeScript_*</c> MSBuild property or a <c>[TypeScriptExport(OutputFile)]</c> argument has an unusable value.</summary>
     internal static readonly DiagnosticDescriptor InvalidOption = new(
         id: TypeScriptGenerator.InvalidOptionDiagnosticId,
         title: "Invalid option value",

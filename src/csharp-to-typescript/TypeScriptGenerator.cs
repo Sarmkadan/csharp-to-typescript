@@ -112,7 +112,7 @@ public sealed class TypeScriptGenerator : IIncrementalGenerator
             }
 
             var groups = collected
-                .GroupBy(type => OutputPathFor(type, options))
+                .GroupBy(type => OutputPathFor(context, type, options))
                 .OrderBy(group => group.Key, StringComparer.Ordinal);
 
             foreach (var group in groups)
@@ -169,11 +169,32 @@ public sealed class TypeScriptGenerator : IIncrementalGenerator
         }
     }
 
-    /// <summary>Output file for a type: its own <c>OutputFile</c> attribute argument, or the global default.</summary>
-    private static string OutputPathFor(INamedTypeSymbol type, GeneratorOptions options)
+    /// <summary>
+    /// Output file for a type: its normalised <c>OutputFile</c> attribute argument, or the global default. An attribute
+    /// value that is blank or contains invalid path characters is reported as <see cref="InvalidOptionDiagnosticId"/>
+    /// at the type and the global default is used instead.
+    /// </summary>
+    private static string OutputPathFor(SourceProductionContext context, INamedTypeSymbol type, GeneratorOptions options)
     {
         var outputFile = ExportAttributeInfo.TryGet(type)?.OutputFile;
-        return outputFile is { Length: > 0 } ? outputFile : options.OutputFile;
+        if (outputFile is null)
+        {
+            return options.OutputFile;
+        }
+
+        if (OutputPath.IsValid(outputFile))
+        {
+            return OutputPath.Normalize(outputFile);
+        }
+
+        context.ReportDiagnostic(Diagnostics.Create(
+            Diagnostics.InvalidOption,
+            type.Locations.FirstOrDefault(),
+            "TypeScriptExport.OutputFile on '" + type.ToDisplayString() + "'",
+            outputFile,
+            options.OutputFile));
+
+        return options.OutputFile;
     }
 
     /// <summary>Hint name made of the sanitized output path plus its hash, so distinct paths never collide.</summary>

@@ -96,6 +96,53 @@ public class TypeScriptGeneratorTests
     }
 
     [Fact]
+    public void Run_AttributeOutputFileInDifferentSpellings_MergesIntoOneOutput()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport(OutputFile = @"admin\types.ts")]
+            public record AdminDto(string Name);
+
+            [TypeScriptExport(OutputFile = "admin/types.ts")]
+            public record AuditDto(string Actor);
+
+            [TypeScriptExport(OutputFile = "./admin/types.ts")]
+            public record RoleDto(string Role);
+            """;
+
+        var run = GeneratorTestHost.Run(source);
+
+        Assert.Empty(run.RunResult.Diagnostics);
+        var output = Assert.Single(run.Outputs);
+        Assert.Equal("admin/types.ts", output.Path);
+        Assert.Contains("export interface AdminDto {", output.Content);
+        Assert.Contains("export interface AuditDto {", output.Content);
+        Assert.Contains("export interface RoleDto {", output.Content);
+    }
+
+    [Fact]
+    public void Run_AttributeOutputFileEqualToDefaultInOtherSpelling_JoinsDefaultOutput()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            public record OrderDto(string Customer);
+
+            [TypeScriptExport(OutputFile = @"./Generated\types.ts")]
+            public record LineDto(string Sku);
+            """;
+
+        var run = GeneratorTestHost.Run(source);
+
+        var output = Assert.Single(run.Outputs);
+        Assert.Equal(DefaultOutputPath, output.Path);
+        Assert.Contains("export interface OrderDto {", output.Content);
+        Assert.Contains("export interface LineDto {", output.Content);
+    }
+
+    [Fact]
     public void Run_EnumStyleNumericEnum_EmitsNumericEnum()
     {
         const string source = """

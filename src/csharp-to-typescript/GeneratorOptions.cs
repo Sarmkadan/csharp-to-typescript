@@ -48,8 +48,8 @@ public sealed class GeneratorOptions
 
     /// <summary>
     /// Gets or sets the default output path for generated declarations, relative to the project directory.
-    /// Defaults to <c>Generated/types.ts</c>. Backslashes are normalised to <c>/</c>; rooted paths and <c>..</c>
-    /// segments are accepted.
+    /// Defaults to <c>Generated/types.ts</c>. Surrounding white space is trimmed, backslashes become <c>/</c>, repeated
+    /// separators collapse and a leading <c>./</c> is dropped; rooted paths and <c>..</c> segments are accepted.
     /// </summary>
     /// <exception cref="ArgumentException">
     /// The value is <see langword="null"/>, empty or white space, or contains a character from
@@ -60,14 +60,14 @@ public sealed class GeneratorOptions
         get => _outputFile;
         set
         {
-            if (!IsValidOutputFile(value))
+            if (!OutputPath.IsValid(value))
             {
                 throw new ArgumentException(
                     "Output file must not be null, empty or white space, and must not contain invalid path characters.",
                     nameof(value));
             }
 
-            _outputFile = value.Replace('\\', '/');
+            _outputFile = OutputPath.Normalize(value);
         }
     }
 
@@ -149,7 +149,7 @@ public sealed class GeneratorOptions
         // Values read from MSBuild that fail validation are ignored and the default kept, the same as unparsable enums.
         if (ReadValue(tryGetValue, nameof(OutputFile)) is string outputFile)
         {
-            if (IsValidOutputFile(outputFile))
+            if (OutputPath.IsValid(outputFile))
             {
                 options.OutputFile = outputFile;
             }
@@ -208,13 +208,6 @@ public sealed class GeneratorOptions
         var trimmed = value.Trim();
         return trimmed.Length == 0 ? null : trimmed;
     }
-
-    /// <summary>
-    /// Returns <see langword="true"/> when <paramref name="value"/> is a non-blank path without characters from
-    /// <see cref="System.IO.Path.GetInvalidPathChars"/>.
-    /// </summary>
-    private static bool IsValidOutputFile(string? value) =>
-        value is not null && !string.IsNullOrWhiteSpace(value) && value.IndexOfAny(System.IO.Path.GetInvalidPathChars()) < 0;
 
     private static T? ReadEnum<T>(
         System.Func<string, string?> tryGetValue,
