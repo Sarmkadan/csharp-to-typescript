@@ -309,6 +309,8 @@ export interface OrderDto {
 }
 ```
 
+Interfaces follow the same rules. An exported base interface becomes a comma-separated `extends` list, sorted by TypeScript name. A non-exported base interface is inlined, base members first. A shared base reached through two paths (diamond) is inlined once. Classes never inherit from the interfaces they implement.
+
 ### Transitive export
 
 Types referenced by an exported type are emitted automatically, with no attribute needed. This covers property types, array and list element types, tuple elements, the underlying type of `Nullable<T>`, and base types.

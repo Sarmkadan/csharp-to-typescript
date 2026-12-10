@@ -242,6 +242,192 @@ public class TypeScriptEmitterInterfaceTests
         Assert.Equal(expected, EmitInterface(source, "ConfigDto"));
     }
 
+    [Fact]
+    public void EmitInterface_InterfaceWithExportedBase_ExtendsBaseAndSkipsBaseMembers()
+    {
+        const string source = """
+            using System;
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            interface IVersioned
+            {
+                long Version { get; }
+            }
+
+            [TypeScriptExport]
+            interface IEntity : IVersioned
+            {
+                Guid Id { get; }
+            }
+
+            [TypeScriptExport]
+            interface IOrder : IEntity
+            {
+                string Customer { get; }
+            }
+            """;
+
+        var expected = """
+            export interface IOrder extends IEntity {
+              customer: string;
+            }
+
+            """;
+
+        Assert.Equal(expected, EmitInterface(source, "IOrder"));
+    }
+
+    [Fact]
+    public void EmitInterface_InterfaceWithNonExportedBase_InlinesBaseMembersFirst()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            interface IEntity
+            {
+                int Id { get; }
+            }
+
+            [TypeScriptExport]
+            interface IOrder : IEntity
+            {
+                string Customer { get; }
+            }
+            """;
+
+        var expected = """
+            export interface IOrder {
+              id: number;
+              customer: string;
+            }
+
+            """;
+
+        Assert.Equal(expected, EmitInterface(source, "IOrder"));
+    }
+
+    [Fact]
+    public void EmitInterface_TwoExportedBases_ExtendsSortedByName()
+    {
+        const string source = """
+            using System;
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            interface IEntity
+            {
+                Guid Id { get; }
+            }
+
+            [TypeScriptExport]
+            interface IAuditable
+            {
+                DateTime CreatedAt { get; }
+            }
+
+            [TypeScriptExport]
+            interface IOrder : IEntity, IAuditable
+            {
+                string Customer { get; }
+            }
+            """;
+
+        var expected = """
+            export interface IOrder extends IAuditable, IEntity {
+              customer: string;
+            }
+
+            """;
+
+        Assert.Equal(expected, EmitInterface(source, "IOrder"));
+    }
+
+    [Fact]
+    public void EmitInterface_DiamondInheritance_InlinesSharedBaseOnce()
+    {
+        const string source = """
+            using System;
+            using CSharpToTypeScript;
+
+            interface ICommon
+            {
+                Guid Id { get; }
+            }
+
+            interface ILeft : ICommon
+            {
+                string Left { get; }
+            }
+
+            interface IRight : ICommon
+            {
+                string Right { get; }
+            }
+
+            [TypeScriptExport]
+            interface IOrder : ILeft, IRight
+            {
+                decimal Total { get; }
+            }
+            """;
+
+        var expected = """
+            export interface IOrder {
+              id: string;
+              left: string;
+              right: string;
+              total: number;
+            }
+
+            """;
+
+        Assert.Equal(expected, EmitInterface(source, "IOrder"));
+    }
+
+    [Fact]
+    public void Generate_DtoReachableOnlyThroughBaseInterfaceMember_IsEmitted()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            class AddressDto
+            {
+                public string Street { get; set; } = "";
+            }
+
+            interface IEntity
+            {
+                AddressDto ShipTo { get; }
+            }
+
+            [TypeScriptExport]
+            interface IOrder : IEntity
+            {
+                string Code { get; }
+            }
+            """;
+
+        var expected = TypeScriptEmitter.Header + """
+
+            export interface AddressDto {
+              street: string;
+            }
+
+            export interface IEntity {
+              shipTo: AddressDto;
+            }
+
+            export interface IOrder {
+              shipTo: AddressDto;
+              code: string;
+            }
+
+            """;
+
+        Assert.Equal(expected, GeneratorTestHost.Run(source).Content.Replace("\r", string.Empty));
+    }
+
     private static string EmitInterface(string source, string typeName, GeneratorOptions? options = null)
     {
         options ??= new GeneratorOptions();

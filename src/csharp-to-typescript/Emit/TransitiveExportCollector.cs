@@ -94,6 +94,15 @@ public sealed class TransitiveExportCollector
             {
                 Discover(baseType);
             }
+
+            // Interfaces have no BaseType; their inherited members come from the base interfaces.
+            if (current.TypeKind == TypeKind.Interface)
+            {
+                foreach (var baseInterface in current.Interfaces)
+                {
+                    Discover(baseInterface);
+                }
+            }
         }
 
         Unsupported = unsupported;

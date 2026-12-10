@@ -29,12 +29,16 @@ public sealed class TypeScriptEmitter
     }
 
     /// <summary>
-    /// Emits an <c>interface</c> declaration for a class, record or struct.
+    /// Emits an <c>interface</c> declaration for a class, record, struct or interface.
     /// </summary>
     /// <param name="type">Named type marked with <see cref="TypeScriptExportAttribute"/>.</param>
     /// <returns>TypeScript source for the single declaration, including trailing newline.</returns>
     /// <exception cref="System.ArgumentNullException"><paramref name="type"/> is <c>null</c>.</exception>
     /// <exception cref="System.ArgumentException"><paramref name="type"/> is not a class, struct or interface.</exception>
+    /// <remarks>
+    /// For an interface, exported base interfaces become a sorted <c>extends</c> list and the members of non-exported
+    /// base interfaces are inlined. Classes never inherit from the interfaces they implement.
+    /// </remarks>
     public string EmitInterface(INamedTypeSymbol type)
     {
         if (type is null)
@@ -47,6 +51,12 @@ public sealed class TypeScriptEmitter
             throw new System.ArgumentException(
                 $"Expected a class, struct or interface but got TypeKind.{type.TypeKind}.",
                 nameof(type));
+        }
+
+        if (type.TypeKind == TypeKind.Interface)
+        {
+            var (interfaceExtends, interfaceLines) = CollectInterfaceMembers(type);
+            return RenderInterface(type, interfaceExtends, interfaceLines);
         }
 
         var members = new List<(int Level, int Position, string CsName, string Line)>();
@@ -80,6 +90,69 @@ public sealed class TypeScriptEmitter
             .Select(member => member.Line)
             .ToList();
 
+        return RenderInterface(type, extends, lines);
+    }
+
+    /// <summary>
+    /// Collects the members of an interface and of its non-exported base interfaces. Exported base interfaces are not
+    /// inlined; their TypeScript names are returned as the <c>extends</c> list instead, sorted ordinally.
+    /// </summary>
+    /// <remarks>
+    /// Bases are listed before the interfaces that derive from them, so the output reads base members first. A
+    /// member name is taken from the most derived declaration, and each interface is visited once, so a diamond
+    /// inheritance does not duplicate members.
+    /// </remarks>
+    private (string? Extends, List<string> Lines) CollectInterfaceMembers(INamedTypeSymbol type)
+    {
+        var visited = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+        var seen = new HashSet<string>(System.StringComparer.Ordinal);
+        var extendedNames = new List<string>();
+        var membersByInterface = new List<List<(int Level, int Position, string CsName, string Line)>>();
+
+        void Visit(INamedTypeSymbol current)
+        {
+            if (!visited.Add(current))
+            {
+                return;
+            }
+
+            // Members are claimed before the bases are visited, so a derived declaration hides a base one of the same name.
+            var own = new List<(int Level, int Position, string CsName, string Line)>();
+            CollectMembers(current, 0, own, seen);
+
+            foreach (var baseInterface in current.Interfaces)
+            {
+                if (ExportAttributeInfo.TryGet(baseInterface) is not null)
+                {
+                    extendedNames.Add(TypeScriptNames.For(baseInterface));
+                }
+                else
+                {
+                    Visit(baseInterface);
+                }
+            }
+
+            membersByInterface.Add(own);
+        }
+
+        Visit(type);
+
+        var lines = membersByInterface
+            .SelectMany(own => own
+                .OrderBy(member => member.Position)
+                .ThenBy(member => member.CsName, System.StringComparer.Ordinal)
+                .Select(member => member.Line))
+            .ToList();
+
+        string? extends = extendedNames.Count == 0
+            ? null
+            : string.Join(", ", extendedNames.Distinct(System.StringComparer.Ordinal).OrderBy(name => name, System.StringComparer.Ordinal));
+
+        return (extends, lines);
+    }
+
+    private static string RenderInterface(INamedTypeSymbol type, string? extends, List<string> lines)
+    {
         ResolveExportInfo(type, out var name, out var export);
 
         var builder = new StringBuilder();
