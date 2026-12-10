@@ -131,6 +131,30 @@ public class TypeScriptGeneratorTests
     }
 
     [Fact]
+    public void Run_NumericEnumUlongBacked_WritesOutputWithoutWriteFailure()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            public enum Big : ulong { Zero = 0, Top = ulong.MaxValue }
+
+            [TypeScriptExport]
+            public record BigDto(Big Value);
+            """;
+
+        var run = GeneratorTestHost.Run(source, new Dictionary<string, string>
+        {
+            ["CSharpToTypeScript_EnumStyle"] = "NumericEnum",
+        });
+
+        Assert.DoesNotContain(
+            run.RunResult.Diagnostics,
+            diagnostic => diagnostic.Id == TypeScriptGenerator.OutputWriteFailedDiagnosticId);
+        Assert.Contains("  Top = 18446744073709551615,", run.Content);
+    }
+
+    [Fact]
     public void Run_NamingPolicySnakeCase_RenamesMembers()
     {
         var run = GeneratorTestHost.Run(ReadmeSource, new Dictionary<string, string>

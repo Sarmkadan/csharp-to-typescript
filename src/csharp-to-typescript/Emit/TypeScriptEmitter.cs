@@ -157,7 +157,7 @@ public sealed class TypeScriptEmitter
                     builder,
                     prefix,
                     name,
-                    fields.Select(field => $"  {field.Name} = {System.Convert.ToInt64(field.ConstantValue)},"));
+                    fields.Select(field => $"  {field.Name} = {System.Convert.ToString(field.ConstantValue, System.Globalization.CultureInfo.InvariantCulture)},"));
                 break;
         }
 

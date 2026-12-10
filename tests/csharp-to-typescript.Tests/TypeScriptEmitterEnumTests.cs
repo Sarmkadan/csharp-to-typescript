@@ -87,6 +87,83 @@ public class TypeScriptEmitterEnumTests
     }
 
     [Fact]
+    public void EmitEnum_NumericEnum_UlongBackedEnum_EmitsValuesAboveLongMax()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            enum Big : ulong { Zero = 0, Top = ulong.MaxValue }
+
+            [TypeScriptExport]
+            [System.Flags]
+            enum HighBit : ulong { Low = 1UL, High = 1UL << 63 }
+            """;
+
+        var emitter = CreateEmitter(EnumStyle.NumericEnum);
+        var compilation = TestCompilation.Create(source);
+
+        Assert.Equal(
+            "export enum Big {\n  Zero = 0,\n  Top = 18446744073709551615,\n}\n",
+            emitter.EmitEnum(FindType(compilation, "Big")));
+        Assert.Equal(
+            "export enum HighBit {\n  Low = 1,\n  High = 9223372036854775808,\n}\n",
+            emitter.EmitEnum(FindType(compilation, "HighBit")));
+    }
+
+    [Fact]
+    public void EmitEnum_NumericEnum_LongMinValue_EmitsNegativeValue()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            enum Low : long { Min = long.MinValue }
+            """;
+
+        var emitter = CreateEmitter(EnumStyle.NumericEnum);
+        var compilation = TestCompilation.Create(source);
+
+        Assert.Equal(
+            "export enum Low {\n  Min = -9223372036854775808,\n}\n",
+            emitter.EmitEnum(FindType(compilation, "Low")));
+    }
+
+    [Fact]
+    public void EmitEnum_NumericEnum_NegativeSbyteMember_EmitsNegativeValue()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            enum Signed : sbyte { Neg = -1, Min = sbyte.MinValue, Max = sbyte.MaxValue }
+            """;
+
+        var emitter = CreateEmitter(EnumStyle.NumericEnum);
+        var compilation = TestCompilation.Create(source);
+
+        Assert.Equal(
+            "export enum Signed {\n  Neg = -1,\n  Min = -128,\n  Max = 127,\n}\n",
+            emitter.EmitEnum(FindType(compilation, "Signed")));
+    }
+
+    [Fact]
+    public void EmitEnum_StringUnion_UlongBackedEnum_IsUnchanged()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            enum Big : ulong { Top = ulong.MaxValue }
+            """;
+
+        var emitter = CreateEmitter(EnumStyle.StringUnion);
+        var compilation = TestCompilation.Create(source);
+
+        Assert.Equal("export type Big = \"Top\";\n", emitter.EmitEnum(FindType(compilation, "Big")));
+    }
+
+    [Fact]
     public void EmitEnum_IgnoredMember_IsOmittedFromUnion()
     {
         const string source = """
