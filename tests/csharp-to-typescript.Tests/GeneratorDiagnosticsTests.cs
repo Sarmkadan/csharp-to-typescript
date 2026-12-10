@@ -110,6 +110,146 @@ public class GeneratorDiagnosticsTests
     }
 
     [Fact]
+    public void Run_PointerField_ReportsUnsupportedTypeAndOmitsMember()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            public class Native
+            {
+                public string Name { get; set; } = "";
+                public unsafe int* Address;
+            }
+            """;
+
+        var run = GeneratorTestHost.Run(TestCompilation.Create(source, allowUnsafe: true));
+
+        var unsupported = Assert.Single(Filter(run, TypeScriptGenerator.UnsupportedTypeDiagnosticId));
+        Assert.Equal(DiagnosticSeverity.Warning, unsupported.Severity);
+        Assert.True(unsupported.Location.IsInSource);
+        Assert.Contains("Native.Address", unsupported.GetMessage());
+        Assert.Contains("pointer types cannot be mapped", unsupported.GetMessage());
+
+        Assert.Contains("  name: string;", run.Content);
+        Assert.DoesNotContain("Address", run.Content);
+    }
+
+    [Fact]
+    public void Run_FunctionPointerProperty_ReportsUnsupportedTypeAndOmitsMember()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            public class Callbacks
+            {
+                public int Id { get; set; }
+                public unsafe delegate*<int, void> OnTick { get; set; }
+            }
+            """;
+
+        var run = GeneratorTestHost.Run(TestCompilation.Create(source, allowUnsafe: true));
+
+        var unsupported = Assert.Single(Filter(run, TypeScriptGenerator.UnsupportedTypeDiagnosticId));
+        Assert.Contains("Callbacks.OnTick", unsupported.GetMessage());
+        Assert.Contains("function pointer types cannot be mapped", unsupported.GetMessage());
+
+        Assert.Contains("  id: number;", run.Content);
+        Assert.DoesNotContain("OnTick", run.Content);
+    }
+
+    [Fact]
+    public void Run_UnresolvedMemberType_ReportsUnsupportedTypeAndStillEmitsOutput()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            public class Order
+            {
+                public int Id { get; set; }
+                public MissingType Detail { get; set; }
+            }
+            """;
+
+        var run = GeneratorTestHost.Run(source);
+
+        var unsupported = Assert.Single(Filter(run, TypeScriptGenerator.UnsupportedTypeDiagnosticId));
+        Assert.Contains("Order.Detail", unsupported.GetMessage());
+        Assert.Contains("type could not be resolved", unsupported.GetMessage());
+
+        Assert.Empty(Filter(run, TypeScriptGenerator.OutputWriteFailedDiagnosticId));
+        Assert.Contains("  id: number;", run.Content);
+        Assert.DoesNotContain("Detail", run.Content);
+    }
+
+    [Fact]
+    public void Run_UnresolvedTypeInsideGenericArgument_ReportsUnsupportedTypeAndOmitsMember()
+    {
+        const string source = """
+            using System.Collections.Generic;
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            public class Basket
+            {
+                public int Count { get; set; }
+                public List<MissingLine> Lines { get; set; } = new();
+            }
+            """;
+
+        var run = GeneratorTestHost.Run(source);
+
+        var unsupported = Assert.Single(Filter(run, TypeScriptGenerator.UnsupportedTypeDiagnosticId));
+        Assert.Contains("Basket.Lines", unsupported.GetMessage());
+        Assert.Contains("type could not be resolved", unsupported.GetMessage());
+
+        Assert.Contains("  count: number;", run.Content);
+        Assert.DoesNotContain("Lines", run.Content);
+    }
+
+    [Fact]
+    public void Run_SkippedMembers_KeepSiblingsAndOtherFilesGenerated()
+    {
+        const string source = """
+            using System.Collections.Generic;
+            using CSharpToTypeScript;
+
+            [TypeScriptExport(OutputFile = "Generated/a.ts")]
+            public class Mixed
+            {
+                public string Label { get; set; } = "";
+                public unsafe int* Raw;
+                public List<MissingLine> Lines { get; set; } = new();
+                public int Count { get; set; }
+            }
+
+            [TypeScriptExport(OutputFile = "Generated/b.ts")]
+            public class Other
+            {
+                public int Id { get; set; }
+            }
+            """;
+
+        var run = GeneratorTestHost.Run(TestCompilation.Create(source, allowUnsafe: true));
+
+        Assert.Equal(2, Filter(run, TypeScriptGenerator.UnsupportedTypeDiagnosticId).Count);
+        Assert.Equal(2, run.Outputs.Count);
+
+        var mixed = run.Output("Generated/a.ts").Content;
+        Assert.Contains("export interface Mixed {", mixed);
+        Assert.Contains("  label: string;", mixed);
+        Assert.Contains("  count: number;", mixed);
+        Assert.DoesNotContain("Raw", mixed);
+        Assert.DoesNotContain("Lines", mixed);
+
+        var other = run.Output("Generated/b.ts").Content;
+        Assert.Contains("export interface Other {", other);
+        Assert.Contains("  id: number;", other);
+    }
+
+    [Fact]
     public void Run_InvalidEnumStyle_ReportsInvalidOptionAndFallsBackToStringUnion()
     {
         var run = GeneratorTestHost.Run(EnumSource, new Dictionary<string, string>

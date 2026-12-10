@@ -13,13 +13,14 @@ internal static class TestCompilation
     /// Creates a nullable-enabled compilation of <paramref name="source"/> that references the BCL and the generator assembly.
     /// </summary>
     /// <param name="source">C# source text of the compilation unit.</param>
-    public static CSharpCompilation Create(string source)
+    /// <param name="allowUnsafe">Enables unsafe code, needed for pointer and function pointer members.</param>
+    public static CSharpCompilation Create(string source, bool allowUnsafe = false)
     {
         var references = BclReferences()
             .Append(MetadataReference.CreateFromFile(typeof(TypeScriptExportAttribute).Assembly.Location))
             .ToArray();
 
-        return CreateWith(source, references);
+        return CreateWith(source, references, allowUnsafe);
     }
 
     /// <summary>
@@ -28,15 +29,16 @@ internal static class TestCompilation
     /// </summary>
     /// <param name="source">C# source text of the compilation unit.</param>
     public static CSharpCompilation CreateWithoutGeneratorReference(string source) =>
-        CreateWith(source, BclReferences().ToArray());
+        CreateWith(source, BclReferences().ToArray(), allowUnsafe: false);
 
-    private static CSharpCompilation CreateWith(string source, MetadataReference[] references) =>
+    private static CSharpCompilation CreateWith(string source, MetadataReference[] references, bool allowUnsafe) =>
         CSharpCompilation.Create(
             "TestAssembly",
             new[] { CSharpSyntaxTree.ParseText(source) },
             references,
             new CSharpCompilationOptions(
                 OutputKind.DynamicallyLinkedLibrary,
+                allowUnsafe: allowUnsafe,
                 nullableContextOptions: NullableContextOptions.Enable));
 
     private static IEnumerable<MetadataReference> BclReferences()

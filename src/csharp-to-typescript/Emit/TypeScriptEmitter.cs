@@ -356,12 +356,14 @@ public sealed class TypeScriptEmitter
                 return !property.IsStatic
                     && !property.IsIndexer
                     && property.DeclaredAccessibility == Accessibility.Public
-                    && property.GetMethod is { DeclaredAccessibility: Accessibility.Public or Accessibility.NotApplicable };
+                    && property.GetMethod is { DeclaredAccessibility: Accessibility.Public or Accessibility.NotApplicable }
+                    && UnmappableTypes.Reason(property.Type) is null;
 
             case IFieldSymbol field:
                 return !field.IsStatic
                     && !field.IsConst
-                    && field.DeclaredAccessibility == Accessibility.Public;
+                    && field.DeclaredAccessibility == Accessibility.Public
+                    && UnmappableTypes.Reason(field.Type) is null;
 
             default:
                 return false;

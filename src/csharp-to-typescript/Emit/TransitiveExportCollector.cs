@@ -26,8 +26,22 @@ public sealed class TransitiveExportCollector
     public IReadOnlyList<INamedTypeSymbol> Unsupported { get; private set; } = System.Array.Empty<INamedTypeSymbol>();
 
     /// <summary>
+    /// Public members left out of the output by the last <see cref="Collect"/> call because their type cannot be mapped
+    /// (pointer, function pointer or unresolved). The generator reports each one as CSTS001. Members marked
+    /// <c>[TypeScriptIgnore]</c> are not listed, since the author already opted them out.
+    /// </summary>
+    public IReadOnlyList<SkippedMember> Skipped { get; private set; } = System.Array.Empty<SkippedMember>();
+
+    /// <summary>A public member that was left out of the output, and why.</summary>
+    /// <param name="Owner">Type that declares the member.</param>
+    /// <param name="Member">The skipped property or field.</param>
+    /// <param name="Reason">Why the member cannot be mapped, e.g. <c>pointer types cannot be mapped</c>.</param>
+    public sealed record SkippedMember(INamedTypeSymbol Owner, ISymbol Member, string Reason);
+
+    /// <summary>
     /// Returns <paramref name="roots"/> followed by every user type reachable from them, in breadth-first discovery order.
     /// Duplicates and open generic definitions are excluded; the latter are listed in <see cref="Unsupported"/>.
+    /// Members whose type cannot be mapped are skipped and listed in <see cref="Skipped"/>.
     /// </summary>
     /// <param name="roots">Explicitly annotated root types, in input order.</param>
     /// <returns>Deterministic list of types to emit.</returns>
@@ -35,6 +49,7 @@ public sealed class TransitiveExportCollector
     {
         var result = new List<INamedTypeSymbol>();
         var unsupported = new List<INamedTypeSymbol>();
+        var skipped = new List<SkippedMember>();
         var visited = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         var queue = new Queue<INamedTypeSymbol>();
 
@@ -81,8 +96,13 @@ public sealed class TransitiveExportCollector
 
             foreach (var member in current.GetMembers())
             {
-                if (!IsExportableMember(member))
+                if (!IsExportableMember(member, out var unmappable))
                 {
+                    if (unmappable is not null)
+                    {
+                        skipped.Add(new SkippedMember(current, member, unmappable));
+                    }
+
                     continue;
                 }
 
@@ -106,6 +126,7 @@ public sealed class TransitiveExportCollector
         }
 
         Unsupported = unsupported;
+        Skipped = skipped;
         return result;
     }
 
@@ -157,31 +178,48 @@ public sealed class TransitiveExportCollector
 
     /// <summary>
     /// Mirrors the member selection used by the emitter: public, non-static, non-indexer, non-const, not implicitly declared
-    /// and not marked <c>[TypeScriptIgnore]</c>.
+    /// and not marked <c>[TypeScriptIgnore]</c>. A member that is otherwise selected but whose type cannot be mapped returns
+    /// <c>false</c> with <paramref name="unmappable"/> set to the reason; every other rejection leaves it <c>null</c>.
     /// </summary>
-    private static bool IsExportableMember(ISymbol member)
+    private static bool IsExportableMember(ISymbol member, out string? unmappable)
     {
+        unmappable = null;
+
         if (member.IsImplicitlyDeclared || IsIgnored(member))
         {
             return false;
         }
 
+        ITypeSymbol type;
         switch (member)
         {
             case IPropertySymbol property:
-                return !property.IsStatic
-                    && !property.IsIndexer
-                    && property.DeclaredAccessibility == Accessibility.Public
-                    && property.GetMethod is { DeclaredAccessibility: Accessibility.Public or Accessibility.NotApplicable };
+                if (property.IsStatic
+                    || property.IsIndexer
+                    || property.DeclaredAccessibility != Accessibility.Public
+                    || property.GetMethod is not { DeclaredAccessibility: Accessibility.Public or Accessibility.NotApplicable })
+                {
+                    return false;
+                }
+
+                type = property.Type;
+                break;
 
             case IFieldSymbol field:
-                return !field.IsStatic
-                    && !field.IsConst
-                    && field.DeclaredAccessibility == Accessibility.Public;
+                if (field.IsStatic || field.IsConst || field.DeclaredAccessibility != Accessibility.Public)
+                {
+                    return false;
+                }
+
+                type = field.Type;
+                break;
 
             default:
                 return false;
         }
+
+        unmappable = UnmappableTypes.Reason(type);
+        return unmappable is null;
     }
 
     private static bool IsIgnored(ISymbol member) =>

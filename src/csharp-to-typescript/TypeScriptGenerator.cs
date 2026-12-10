@@ -111,6 +111,15 @@ public sealed class TypeScriptGenerator : IIncrementalGenerator
                     "open generic definitions cannot be emitted as a single declaration"));
             }
 
+            foreach (var skipped in collector.Skipped)
+            {
+                context.ReportDiagnostic(Diagnostics.Create(
+                    Diagnostics.UnsupportedType,
+                    skipped.Member.Locations.FirstOrDefault(location => location.IsInSource),
+                    skipped.Owner.ToDisplayString() + "." + skipped.Member.Name,
+                    skipped.Reason));
+            }
+
             var groups = collected
                 .GroupBy(type => OutputPathFor(context, type, options))
                 .OrderBy(group => group.Key, StringComparer.Ordinal);
