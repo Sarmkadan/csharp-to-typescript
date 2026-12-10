@@ -15,24 +15,38 @@ internal static class TestCompilation
     /// <param name="source">C# source text of the compilation unit.</param>
     public static CSharpCompilation Create(string source)
     {
-        var references = new[]
-        {
-            MetadataReference.CreateFromFile(typeof(object).Assembly.Location),
-            MetadataReference.CreateFromFile(Assembly.Load("System.Runtime").Location),
-            MetadataReference.CreateFromFile(Assembly.Load("System.Collections").Location),
-            MetadataReference.CreateFromFile(Assembly.Load("System.Linq").Location),
-            // The generator assembly targets netstandard2.0, so its attribute base type is forwarded through netstandard.
-            MetadataReference.CreateFromFile(Assembly.Load("netstandard").Location),
-            MetadataReference.CreateFromFile(typeof(TypeScriptExportAttribute).Assembly.Location),
-        };
+        var references = BclReferences()
+            .Append(MetadataReference.CreateFromFile(typeof(TypeScriptExportAttribute).Assembly.Location))
+            .ToArray();
 
-        return CSharpCompilation.Create(
+        return CreateWith(source, references);
+    }
+
+    /// <summary>
+    /// Creates the same kind of compilation as <see cref="Create"/> but without a reference to the generator assembly,
+    /// so attribute symbols can only come from source the generator adds (as in a real consumer project).
+    /// </summary>
+    /// <param name="source">C# source text of the compilation unit.</param>
+    public static CSharpCompilation CreateWithoutGeneratorReference(string source) =>
+        CreateWith(source, BclReferences().ToArray());
+
+    private static CSharpCompilation CreateWith(string source, MetadataReference[] references) =>
+        CSharpCompilation.Create(
             "TestAssembly",
             new[] { CSharpSyntaxTree.ParseText(source) },
             references,
             new CSharpCompilationOptions(
                 OutputKind.DynamicallyLinkedLibrary,
                 nullableContextOptions: NullableContextOptions.Enable));
+
+    private static IEnumerable<MetadataReference> BclReferences()
+    {
+        yield return MetadataReference.CreateFromFile(typeof(object).Assembly.Location);
+        yield return MetadataReference.CreateFromFile(Assembly.Load("System.Runtime").Location);
+        yield return MetadataReference.CreateFromFile(Assembly.Load("System.Collections").Location);
+        yield return MetadataReference.CreateFromFile(Assembly.Load("System.Linq").Location);
+        // The generator assembly targets netstandard2.0, so its attribute base type is forwarded through netstandard.
+        yield return MetadataReference.CreateFromFile(Assembly.Load("netstandard").Location);
     }
 
     /// <summary>

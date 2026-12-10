@@ -15,6 +15,10 @@ internal static class GeneratorTestHost
 {
     private const string BuildPropertyPrefix = "build_property.";
 
+    // Hint name of the attribute source added by the generator's post-initialization output (AttributeSources.HintName).
+    // It is not a TypeScript output, so it is left out of Outputs.
+    private const string AttributesHintName = "CSharpToTypeScript.Attributes.g.cs";
+
     /// <summary>
     /// Compiles <paramref name="source"/> and runs the generator over it.
     /// </summary>
@@ -43,6 +47,7 @@ internal static class GeneratorTestHost
         var runResult = driver.GetRunResult();
 
         var outputs = runResult.GeneratedTrees
+            .Where(tree => !tree.FilePath.EndsWith(AttributesHintName, StringComparison.Ordinal))
             .Select(ExtractOutput)
             .ToList();
 

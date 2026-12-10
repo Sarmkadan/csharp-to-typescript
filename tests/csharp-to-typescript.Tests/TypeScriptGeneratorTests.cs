@@ -76,7 +76,7 @@ public class TypeScriptGeneratorTests
 
         var run = GeneratorTestHost.Run(source);
 
-        Assert.Equal(2, run.RunResult.GeneratedTrees.Length);
+        Assert.Equal(2, run.Outputs.Count);
         Assert.Equal(2, run.Outputs.Select(output => output.Path).Distinct().Count());
         Assert.Equal(
             TypeScriptEmitter.Header + Lines(

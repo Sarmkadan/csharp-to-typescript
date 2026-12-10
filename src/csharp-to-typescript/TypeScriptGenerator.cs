@@ -37,6 +37,9 @@ public sealed class TypeScriptGenerator : IIncrementalGenerator
     /// <inheritdoc />
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
+        context.RegisterPostInitializationOutput(static ctx =>
+            ctx.AddSource(AttributeSources.HintName, AttributeSources.Text));
+
         // TODO: switch to equatable model. For the first iteration the pipeline holds INamedTypeSymbol
         // instances, which breaks the CLAUDE.md caching rule; they are only read inside the output action.
         var exports = context.SyntaxProvider
