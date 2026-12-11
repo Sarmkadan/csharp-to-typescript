@@ -28,7 +28,7 @@ public sealed class TransitiveExportCollector
     /// <summary>
     /// Public members left out of the output by the last <see cref="Collect"/> call because their type cannot be mapped
     /// (pointer, function pointer or unresolved). The generator reports each one as CSTS001. Members marked
-    /// <c>[TypeScriptIgnore]</c> are not listed, since the author already opted them out.
+    /// excluded members (<c>[TypeScriptIgnore]</c> or an unconditional <c>[JsonIgnore]</c>) are not listed, since the author already opted them out.
     /// </summary>
     public IReadOnlyList<SkippedMember> Skipped { get; private set; } = System.Array.Empty<SkippedMember>();
 
@@ -178,14 +178,14 @@ public sealed class TransitiveExportCollector
 
     /// <summary>
     /// Mirrors the member selection used by the emitter: public, non-static, non-indexer, non-const, not implicitly declared
-    /// and not marked <c>[TypeScriptIgnore]</c>. A member that is otherwise selected but whose type cannot be mapped returns
+    /// and not excluded by <see cref="MemberAttributes.IsExcluded"/>. A member that is otherwise selected but whose type cannot be mapped returns
     /// <c>false</c> with <paramref name="unmappable"/> set to the reason; every other rejection leaves it <c>null</c>.
     /// </summary>
     private static bool IsExportableMember(ISymbol member, out string? unmappable)
     {
         unmappable = null;
 
-        if (member.IsImplicitlyDeclared || IsIgnored(member))
+        if (member.IsImplicitlyDeclared || MemberAttributes.IsExcluded(member))
         {
             return false;
         }
@@ -221,9 +221,6 @@ public sealed class TransitiveExportCollector
         unmappable = UnmappableTypes.Reason(type);
         return unmappable is null;
     }
-
-    private static bool IsIgnored(ISymbol member) =>
-        member.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == "CSharpToTypeScript.TypeScriptIgnoreAttribute");
 
     /// <summary>
     /// True for an unbound generic type or for the open definition of a generic type, e.g. <c>Box&lt;T&gt;</c> itself.

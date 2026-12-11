@@ -428,6 +428,148 @@ public class TypeScriptEmitterInterfaceTests
         Assert.Equal(expected, GeneratorTestHost.Run(source).Content.Replace("\r", string.Empty));
     }
 
+    [Fact]
+    public void EmitInterface_JsonPropertyName_WinsOverSnakeCasePolicy()
+    {
+        const string source = """
+            using System.Text.Json.Serialization;
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            class OrderDto
+            {
+                [JsonPropertyName("orderRef")]
+                public int OrderId { get; set; }
+                public string FirstName { get; set; } = "";
+            }
+            """;
+
+        var expected = """
+            export interface OrderDto {
+              orderRef: number;
+              first_name: string;
+            }
+
+            """;
+
+        var options = new GeneratorOptions { NamingPolicy = PropertyNamingPolicy.SnakeCase };
+
+        Assert.Equal(expected, EmitInterface(source, "OrderDto", options));
+    }
+
+    [Fact]
+    public void EmitInterface_JsonPropertyNameNotIdentifier_IsEmittedQuotedAndEscaped()
+    {
+        const string source = """
+            using System.Text.Json.Serialization;
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            class EventDto
+            {
+                [JsonPropertyName("order-id")]
+                public int OrderId { get; set; }
+                [JsonPropertyName("say \"hi\"")]
+                public string Greeting { get; set; } = "";
+            }
+            """;
+
+        var expected = """
+            export interface EventDto {
+              "order-id": number;
+              "say \"hi\"": string;
+            }
+
+            """;
+
+        Assert.Equal(expected, EmitInterface(source, "EventDto"));
+    }
+
+    [Fact]
+    public void EmitInterface_JsonIgnore_IsOmitted()
+    {
+        const string source = """
+            using System.Text.Json.Serialization;
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            class UserDto
+            {
+                public int Id { get; set; }
+                [JsonIgnore]
+                public string PasswordHash { get; set; } = "";
+                public string Email { get; set; } = "";
+            }
+            """;
+
+        var expected = """
+            export interface UserDto {
+              id: number;
+              email: string;
+            }
+
+            """;
+
+        Assert.Equal(expected, EmitInterface(source, "UserDto"));
+    }
+
+    [Fact]
+    public void EmitInterface_JsonIgnoreWhenWritingNull_KeepsMember()
+    {
+        const string source = """
+            using System.Text.Json.Serialization;
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            class NoteDto
+            {
+                [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+                public string? Note { get; set; }
+            }
+            """;
+
+        var expected = """
+            export interface NoteDto {
+              note: string | null;
+            }
+
+            """;
+
+        Assert.Equal(expected, EmitInterface(source, "NoteDto"));
+    }
+
+    [Fact]
+    public void Generate_TypeReachableOnlyThroughJsonIgnoredMember_IsNotEmitted()
+    {
+        const string source = """
+            using System.Text.Json.Serialization;
+            using CSharpToTypeScript;
+
+            class SecretsDto
+            {
+                public string Key { get; set; } = "";
+            }
+
+            [TypeScriptExport]
+            class UserDto
+            {
+                public int Id { get; set; }
+                [JsonIgnore]
+                public SecretsDto Secrets { get; set; } = new SecretsDto();
+            }
+            """;
+
+        var expected = TypeScriptEmitter.Header + """
+
+            export interface UserDto {
+              id: number;
+            }
+
+            """;
+
+        Assert.Equal(expected, GeneratorTestHost.Run(source).Content.Replace("\r", string.Empty));
+    }
+
     private static string EmitInterface(string source, string typeName, GeneratorOptions? options = null)
     {
         options ??= new GeneratorOptions();

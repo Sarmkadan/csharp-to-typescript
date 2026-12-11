@@ -255,6 +255,36 @@ export interface UserDto {
 }
 ```
 
+### Match the wire contract with `System.Text.Json`
+
+The generator reads `System.Text.Json.Serialization` attributes, so the TypeScript shape follows what the serializer sends:
+
+- `[JsonPropertyName("name")]` sets the property name verbatim. The `NamingPolicy` option does not apply to it. A null or empty name is ignored, and the naming policy decides the name.
+- `[JsonIgnore]` with no `Condition`, or with `Condition = JsonIgnoreCondition.Always`, omits the property. A type referenced only by such a property is not emitted either. `WhenWritingNull` and `WhenWritingDefault` keep the property, because it is still written in some cases.
+- A name that is not a plain identifier is emitted as a double-quoted string, with quotes, backslashes and control characters escaped.
+
+```csharp
+[TypeScriptExport]
+public class OrderDto
+{
+    [JsonPropertyName("order_id")]
+    public Guid OrderId { get; set; }
+
+    [JsonPropertyName("order-note")]
+    public string? Note { get; set; }
+
+    [JsonIgnore]
+    public string InternalCode { get; set; } = "";
+}
+```
+
+```ts
+export interface OrderDto {
+  order_id: string;
+  "order-note": string | null;
+}
+```
+
 ### Inheritance
 
 - **Exported base** (any type with `[TypeScriptExport]`, including `Export = false`): the derived declaration uses `extends`, and the base's members are not repeated.

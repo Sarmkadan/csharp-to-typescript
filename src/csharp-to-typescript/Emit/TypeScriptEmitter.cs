@@ -208,7 +208,7 @@ public sealed class TypeScriptEmitter
         var prefix = export ? "export " : string.Empty;
 
         var fields = enumType.GetMembers().OfType<IFieldSymbol>()
-            .Where(field => field.HasConstantValue && !IsIgnored(field))
+            .Where(field => field.HasConstantValue && !MemberAttributes.IsTypeScriptIgnored(field))
             .ToList();
 
         var builder = new StringBuilder();
@@ -320,7 +320,7 @@ public sealed class TypeScriptEmitter
                 continue;
             }
 
-            if (IsIgnored(member))
+            if (MemberAttributes.IsExcluded(member))
             {
                 continue;
             }
@@ -338,12 +338,13 @@ public sealed class TypeScriptEmitter
                 annotation = NullableAnnotation.None;
             }
 
-            var name = NamingPolicyConverter.Apply(member.Name, _options.NamingPolicy);
+            // [JsonPropertyName] is the wire name as written; the naming policy only applies when it is absent.
+            var name = MemberAttributes.WireName(member) ?? NamingPolicyConverter.Apply(member.Name, _options.NamingPolicy);
             var optional = _options.NullableAsOptional && _mapper.IsNullable(memberType, annotation);
             var mapped = _mapper.Map(memberType, annotation);
 
             var position = member.Locations.FirstOrDefault(location => location.IsInSource)?.SourceSpan.Start ?? 0;
-            var line = $"  {name}{(optional ? "?" : string.Empty)}: {mapped};";
+            var line = $"  {FormatPropertyName(name)}{(optional ? "?" : string.Empty)}: {mapped};";
             members.Add((level, position, member.Name, line));
         }
     }
@@ -370,8 +371,54 @@ public sealed class TypeScriptEmitter
         }
     }
 
-    private static bool IsIgnored(ISymbol member) =>
-        member.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == "CSharpToTypeScript.TypeScriptIgnoreAttribute");
+    /// <summary>
+    /// Returns <paramref name="name"/> as a bare TypeScript property name when it is a plain identifier, otherwise as a
+    /// double-quoted string literal with quotes, backslashes and control characters escaped.
+    /// </summary>
+    private static string FormatPropertyName(string name)
+    {
+        if (name.Length > 0 && (char.IsLetter(name[0]) || name[0] is '_' or '$')
+            && name.All(c => char.IsLetterOrDigit(c) || c is '_' or '$'))
+        {
+            return name;
+        }
+
+        var builder = new StringBuilder(name.Length + 2).Append('"');
+        foreach (var c in name)
+        {
+            switch (c)
+            {
+                case '"':
+                    builder.Append("\\\"");
+                    break;
+                case '\\':
+                    builder.Append("\\\\");
+                    break;
+                case '\n':
+                    builder.Append("\\n");
+                    break;
+                case '\r':
+                    builder.Append("\\r");
+                    break;
+                case '\t':
+                    builder.Append("\\t");
+                    break;
+                default:
+                    if (c < ' ')
+                    {
+                        builder.Append("\\u").Append(((int)c).ToString("x4", System.Globalization.CultureInfo.InvariantCulture));
+                    }
+                    else
+                    {
+                        builder.Append(c);
+                    }
+
+                    break;
+            }
+        }
+
+        return builder.Append('"').ToString();
+    }
 
     /// <summary>
     /// Resolves the TypeScript declaration name and whether it carries the <c>export</c> prefix.

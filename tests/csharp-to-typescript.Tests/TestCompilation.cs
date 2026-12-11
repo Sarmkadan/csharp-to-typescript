@@ -10,7 +10,7 @@ namespace CSharpToTypeScript.Tests;
 internal static class TestCompilation
 {
     /// <summary>
-    /// Creates a nullable-enabled compilation of <paramref name="source"/> that references the BCL and the generator assembly.
+    /// Creates a nullable-enabled compilation of <paramref name="source"/> that references the BCL, System.Text.Json and the generator assembly.
     /// </summary>
     /// <param name="source">C# source text of the compilation unit.</param>
     /// <param name="allowUnsafe">Enables unsafe code, needed for pointer and function pointer members.</param>
@@ -18,6 +18,7 @@ internal static class TestCompilation
     {
         var references = BclReferences()
             .Append(MetadataReference.CreateFromFile(typeof(TypeScriptExportAttribute).Assembly.Location))
+            .Append(MetadataReference.CreateFromFile(typeof(System.Text.Json.Serialization.JsonIgnoreAttribute).Assembly.Location))
             .ToArray();
 
         return CreateWith(source, references, allowUnsafe);
