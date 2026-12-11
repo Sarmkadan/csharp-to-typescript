@@ -120,16 +120,34 @@ public sealed class TypeScriptGenerator : IIncrementalGenerator
                     skipped.Reason));
             }
 
+            var outputPaths = collected.ToDictionary<INamedTypeSymbol, INamedTypeSymbol, string>(
+                type => type,
+                type => OutputPathFor(context, type, options),
+                SymbolEqualityComparer.Default);
+
             var groups = collected
-                .GroupBy(type => OutputPathFor(context, type, options))
+                .GroupBy(type => outputPaths[type])
                 .OrderBy(group => group.Key, StringComparer.Ordinal);
+
+            var imports = new ImportResolver(mapper);
 
             foreach (var group in groups)
             {
                 target = group.Key;
                 ReportDuplicateNames(context, group);
 
-                var content = emitter.EmitFile(group.ToList());
+                var resolved = imports.Resolve(target, group.ToList(), outputPaths);
+                foreach (var reference in resolved.Unimportable)
+                {
+                    context.ReportDiagnostic(Diagnostics.Create(
+                        Diagnostics.UnsupportedType,
+                        reference.Referrer.Locations.FirstOrDefault(),
+                        reference.Referrer.ToDisplayString(),
+                        "references '" + reference.Referenced.ToDisplayString() + "', which is declared with Export = false in '"
+                            + reference.TargetPath + "' and cannot be imported into '" + target + "'"));
+                }
+
+                var content = emitter.EmitFile(group.ToList(), resolved.Lines);
                 context.AddSource(HintNameFor(target), BuildSource(target, content));
 
                 if (options.ProjectDir is not null

@@ -303,6 +303,244 @@ public class TypeScriptGeneratorTests
             run.Content);
     }
 
+    [Fact]
+    public void Run_AdminFileReferencesDefaultFile_EmitsRelativeImport()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            public record LineDto(string Sku);
+
+            [TypeScriptExport(OutputFile = "admin/types.ts")]
+            public record AdminOrderDto(LineDto Line);
+            """;
+
+        var run = GeneratorTestHost.Run(source);
+
+        Assert.Empty(run.RunResult.Diagnostics);
+        Assert.Equal(
+            TypeScriptEmitter.Header + Lines(
+                "import type { LineDto } from \"../Generated/types\";",
+                "",
+                "export interface AdminOrderDto {",
+                "  line: LineDto;",
+                "}"),
+            run.Output("admin/types.ts").Content);
+        Assert.Equal(
+            TypeScriptEmitter.Header + Lines(
+                "",
+                "export interface LineDto {",
+                "  sku: string;",
+                "}"),
+            run.Output(DefaultOutputPath).Content);
+    }
+
+    [Fact]
+    public void Run_DefaultFileReferencesNestedFile_EmitsDotSlashImport()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            public record OrderDto(AuditDto Audit);
+
+            [TypeScriptExport(OutputFile = "Generated/audit/types.ts")]
+            public record AuditDto(string Actor);
+            """;
+
+        var run = GeneratorTestHost.Run(source);
+
+        Assert.Empty(run.RunResult.Diagnostics);
+        Assert.Equal(
+            TypeScriptEmitter.Header + Lines(
+                "import type { AuditDto } from \"./audit/types\";",
+                "",
+                "export interface OrderDto {",
+                "  audit: AuditDto;",
+                "}"),
+            run.Output(DefaultOutputPath).Content);
+        Assert.Equal(
+            TypeScriptEmitter.Header + Lines(
+                "",
+                "export interface AuditDto {",
+                "  actor: string;",
+                "}"),
+            run.Output("Generated/audit/types.ts").Content);
+    }
+
+    [Fact]
+    public void Run_TwoFilesReferenceEachOther_EmitsImportInBothDirections()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport(OutputFile = "a/types.ts")]
+            public record ADto(BDto Peer);
+
+            [TypeScriptExport(OutputFile = "b/types.ts")]
+            public record BDto(ADto Owner);
+            """;
+
+        var run = GeneratorTestHost.Run(source);
+
+        Assert.Empty(run.RunResult.Diagnostics);
+        Assert.Equal(
+            TypeScriptEmitter.Header + Lines(
+                "import type { BDto } from \"../b/types\";",
+                "",
+                "export interface ADto {",
+                "  peer: BDto;",
+                "}"),
+            run.Output("a/types.ts").Content);
+        Assert.Equal(
+            TypeScriptEmitter.Header + Lines(
+                "import type { ADto } from \"../a/types\";",
+                "",
+                "export interface BDto {",
+                "  owner: ADto;",
+                "}"),
+            run.Output("b/types.ts").Content);
+    }
+
+    [Fact]
+    public void Run_RenamedTypeInOtherFile_ImportsExportName()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport(OutputFile = "admin/types.ts")]
+            public record AdminDto(OrderDto Order);
+
+            [TypeScriptExport(Name = "Order")]
+            public record OrderDto(string Customer);
+            """;
+
+        var run = GeneratorTestHost.Run(source);
+
+        Assert.Empty(run.RunResult.Diagnostics);
+        Assert.Equal(
+            TypeScriptEmitter.Header + Lines(
+                "import type { Order } from \"../Generated/types\";",
+                "",
+                "export interface AdminDto {",
+                "  order: Order;",
+                "}"),
+            run.Output("admin/types.ts").Content);
+    }
+
+    [Fact]
+    public void Run_AllTypesInOneFile_EmitsNoImportLine()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport(OutputFile = "admin/types.ts")]
+            public record OrderDto(LineDto Line, Status State);
+
+            [TypeScriptExport(OutputFile = "admin/types.ts")]
+            public record LineDto(string Sku);
+
+            [TypeScriptExport(OutputFile = "admin/types.ts")]
+            public enum Status { Pending, Paid }
+            """;
+
+        var run = GeneratorTestHost.Run(source);
+
+        Assert.Empty(run.RunResult.Diagnostics);
+        Assert.Equal(
+            TypeScriptEmitter.Header + Lines(
+                "",
+                "export type Status = \"Pending\" | \"Paid\";",
+                "",
+                "export interface LineDto {",
+                "  sku: string;",
+                "}",
+                "",
+                "export interface OrderDto {",
+                "  line: LineDto;",
+                "  state: Status;",
+                "}"),
+            run.Output("admin/types.ts").Content);
+        Assert.Single(run.Outputs);
+    }
+
+    [Fact]
+    public void Run_CrossFileImports_SortedBySpecifierWithNamesDeduplicated()
+    {
+        const string source = """
+            using System.Collections.Generic;
+            using CSharpToTypeScript;
+
+            [TypeScriptExport(OutputFile = "zeta/types.ts")]
+            public record ZetaDto(string X);
+
+            [TypeScriptExport(OutputFile = "alpha/types.ts")]
+            public record AlphaDto(string X);
+
+            [TypeScriptExport]
+            public record BetaDto(string X);
+
+            [TypeScriptExport]
+            public record GammaDto(string X);
+
+            [TypeScriptExport(OutputFile = "admin/types.ts")]
+            public record AdminDto(
+                ZetaDto Zeta,
+                BetaDto Beta,
+                AlphaDto Alpha,
+                ZetaDto ZetaAgain,
+                GammaDto Gamma,
+                List<AlphaDto> Alphas);
+            """;
+
+        var run = GeneratorTestHost.Run(source);
+
+        Assert.Empty(run.RunResult.Diagnostics);
+        Assert.Equal(
+            TypeScriptEmitter.Header + Lines(
+                "import type { BetaDto, GammaDto } from \"../Generated/types\";",
+                "import type { AlphaDto } from \"../alpha/types\";",
+                "import type { ZetaDto } from \"../zeta/types\";",
+                "",
+                "export interface AdminDto {",
+                "  zeta: ZetaDto;",
+                "  beta: BetaDto;",
+                "  alpha: AlphaDto;",
+                "  zetaAgain: ZetaDto;",
+                "  gamma: GammaDto;",
+                "  alphas: AlphaDto[];",
+                "}"),
+            run.Output("admin/types.ts").Content);
+    }
+
+    [Fact]
+    public void Run_ReferenceToNonExportedTypeInOtherFile_ReportsCsts001AndOmitsImport()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport(Export = false)]
+            public record HiddenDto(string Secret);
+
+            [TypeScriptExport(OutputFile = "admin/types.ts")]
+            public record AdminDto(HiddenDto Hidden);
+            """;
+
+        var run = GeneratorTestHost.Run(source);
+
+        var diagnostic = Assert.Single(run.RunResult.Diagnostics, d => d.Id == TypeScriptGenerator.UnsupportedTypeDiagnosticId);
+        Assert.Contains("AdminDto", diagnostic.GetMessage());
+        Assert.Contains("HiddenDto", diagnostic.GetMessage());
+        Assert.Equal(
+            TypeScriptEmitter.Header + Lines(
+                "",
+                "export interface AdminDto {",
+                "  hidden: HiddenDto;",
+                "}"),
+            run.Output("admin/types.ts").Content);
+    }
+
     /// <summary>
     /// The README "Quick start" types.ts: enums first, then interfaces sorted by name, behind the emitter header.
     /// </summary>

@@ -374,7 +374,15 @@ export interface OrderDto {
 }
 ```
 
-A transitively reached type goes to the default `OutputFile` (`CSharpToTypeScript_OutputFile`), not to the file of the type that references it. The generator emits no `import` lines. So if an exported type routed to `admin/types.ts` references a type without its own `OutputFile`, the reference cannot be resolved from `admin/types.ts`. Either keep both types in the default file, or give the referenced type its own `[TypeScriptExport(OutputFile = ...)]` pointing at the same file as the referrer.
+A transitively reached type goes to the default `OutputFile` (`CSharpToTypeScript_OutputFile`), not to the file of the type that references it. When a type references a type declared in another output file, the file gets one `import type` line per source file, placed after the header. For example, an exported type routed to `admin/types.ts` that references `LineDto` in the default `Generated/types.ts` starts with:
+
+```ts
+import type { LineDto } from "../Generated/types";
+```
+
+The specifier is relative to the importing file's directory and has no `.ts` extension. Names are sorted and de-duplicated, and lines are sorted by specifier, so the output stays deterministic. A renamed type is imported under its `Name`. An `extends` target in another file is imported the same way.
+
+A type declared with `Export = false` cannot be imported. A reference to it from another file is reported as `CSTS001` at the referring type, and no import is emitted for it. Remove `Export = false` from the referenced type, or keep both types in the same `OutputFile`.
 
 ## Diagnostics
 

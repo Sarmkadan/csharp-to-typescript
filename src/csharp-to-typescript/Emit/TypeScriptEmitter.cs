@@ -265,9 +265,27 @@ public sealed class TypeScriptEmitter
     /// <exception cref="System.ArgumentException">An element of <paramref name="types"/> is <c>null</c>.</exception>
     public string EmitFile(IReadOnlyList<INamedTypeSymbol> types)
     {
+        return EmitFile(types, System.Array.Empty<string>());
+    }
+
+    /// <summary>
+    /// Emits a complete file: auto-generated header, the import statements, then every declaration in stable order.
+    /// </summary>
+    /// <param name="types">All exported symbols destined for one output file.</param>
+    /// <param name="importLines">Import statements from <see cref="ImportResolver"/>, written in the given order after the header, each without a trailing newline.</param>
+    /// <returns>Full TypeScript file content.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="types"/> or <paramref name="importLines"/> is <c>null</c>.</exception>
+    /// <exception cref="System.ArgumentException">An element of <paramref name="types"/> is <c>null</c>.</exception>
+    public string EmitFile(IReadOnlyList<INamedTypeSymbol> types, IReadOnlyList<string> importLines)
+    {
         if (types is null)
         {
             throw new System.ArgumentNullException(nameof(types));
+        }
+
+        if (importLines is null)
+        {
+            throw new System.ArgumentNullException(nameof(importLines));
         }
 
         for (var index = 0; index < types.Count; index++)
@@ -292,9 +310,13 @@ public sealed class TypeScriptEmitter
 
         var builder = new StringBuilder();
         builder.Append(Header);
+        foreach (var import in importLines)
+        {
+            builder.Append(import).Append('\n');
+        }
 
         // Every declaration ends with '\n'; a leading '\n' before each one yields exactly one blank line between
-        // declarations and between the header and the first one. An empty file therefore ends at the header.
+        // declarations and between the header (or the imports) and the first one. An empty file therefore ends at the header.
         foreach (var declaration in enums.Select(EmitEnum).Concat(interfaces.Select(EmitInterface)))
         {
             builder.Append('\n').Append(declaration);

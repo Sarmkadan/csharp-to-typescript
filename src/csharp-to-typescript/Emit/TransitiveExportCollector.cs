@@ -181,7 +181,7 @@ public sealed class TransitiveExportCollector
     /// and not excluded by <see cref="MemberAttributes.IsExcluded"/>. A member that is otherwise selected but whose type cannot be mapped returns
     /// <c>false</c> with <paramref name="unmappable"/> set to the reason; every other rejection leaves it <c>null</c>.
     /// </summary>
-    private static bool IsExportableMember(ISymbol member, out string? unmappable)
+    internal static bool IsExportableMember(ISymbol member, out string? unmappable)
     {
         unmappable = null;
 
