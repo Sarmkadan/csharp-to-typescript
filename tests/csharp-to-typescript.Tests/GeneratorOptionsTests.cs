@@ -184,7 +184,54 @@ public class GeneratorOptionsTests
         Assert.Equal(EnumStyle.StringUnion, options.EnumStyle);
         Assert.False(options.NullableAsOptional);
         Assert.True(options.DateAsString);
+        Assert.True(options.WriteToDisk);
         Assert.Null(options.ProjectDir);
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public void FromAnalyzerConfig_WriteToDisk_ReadsBoolValue(string value, bool expected)
+    {
+        var values = new Dictionary<string, string>
+        {
+            ["build_property.CSharpToTypeScript_WriteToDisk"] = value,
+        };
+
+        var options = GeneratorOptions.FromAnalyzerConfig(key => values.TryGetValue(key, out var v) ? v : null);
+
+        Assert.Equal(expected, options.WriteToDisk);
+    }
+
+    [Theory]
+    [InlineData("FALSE", false)]
+    [InlineData("True", true)]
+    public void FromAnalyzerConfig_WriteToDisk_IsCaseInsensitive(string value, bool expected)
+    {
+        var values = new Dictionary<string, string>
+        {
+            ["build_property.CSharpToTypeScript_WriteToDisk"] = value,
+        };
+
+        var options = GeneratorOptions.FromAnalyzerConfig(key => values.TryGetValue(key, out var v) ? v : null);
+
+        Assert.Equal(expected, options.WriteToDisk);
+    }
+
+    [Fact]
+    public void Parse_WriteToDisk_InvalidValue_ReportsCsts004KeyAndKeepsDefault()
+    {
+        var values = new Dictionary<string, string>
+        {
+            ["build_property.CSharpToTypeScript_WriteToDisk"] = "no",
+        };
+
+        var result = GeneratorOptions.Parse(key => values.TryGetValue(key, out var v) ? v : null);
+
+        Assert.Equal(
+            new[] { ("CSharpToTypeScript_WriteToDisk", "no", "True") },
+            result.InvalidValues);
+        Assert.True(result.Options.WriteToDisk);
     }
 
     [Fact]

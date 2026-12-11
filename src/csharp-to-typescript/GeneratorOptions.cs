@@ -73,8 +73,8 @@ public sealed class GeneratorOptions
 
     /// <summary>
     /// Gets the consuming project directory (MSBuild <c>ProjectDir</c>, read from <c>build_property.projectdir</c>).
-    /// When set, the generator writes each output file to disk under this directory; when <c>null</c>, it only adds
-    /// the generated C# source.
+    /// When set and <see cref="WriteToDisk"/> is <see langword="true"/>, the generator writes each output file to disk
+    /// under this directory; otherwise it only adds the generated C# source.
     /// </summary>
     public string? ProjectDir { get; set; }
 
@@ -118,6 +118,14 @@ public sealed class GeneratorOptions
 
     /// <summary>Gets a value indicating whether <see cref="System.DateTime"/> and friends map to <c>string</c> (ISO 8601) rather than <c>Date</c>.</summary>
     public bool DateAsString { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether each output file is written to <see cref="ProjectDir"/>. Defaults to
+    /// <see langword="true"/>. When <see langword="false"/>, no file is created or updated, and the content is only
+    /// available through the generated <c>TypeScriptOutput_*</c> constants. Has no effect when <see cref="ProjectDir"/>
+    /// is <see langword="null"/>.
+    /// </summary>
+    public bool WriteToDisk { get; set; } = true;
 
     /// <summary>
     /// Creates options from a flat key/value bag as supplied by
@@ -183,6 +191,11 @@ public sealed class GeneratorOptions
         if (ReadBool(tryGetValue, nameof(DateAsString), options.DateAsString, invalid) is bool dateAsString)
         {
             options.DateAsString = dateAsString;
+        }
+
+        if (ReadBool(tryGetValue, nameof(WriteToDisk), options.WriteToDisk, invalid) is bool writeToDisk)
+        {
+            options.WriteToDisk = writeToDisk;
         }
 
         return new OptionsParseResult(options, invalid);

@@ -213,6 +213,32 @@ public sealed class TypeScriptGeneratorOutputTests : IDisposable
     }
 
     [Fact]
+    public void Run_ProjectDirAndWriteToDiskFalse_DoesNotWriteFileButStillAddsSource()
+    {
+        const string source = """
+            using CSharpToTypeScript;
+
+            [TypeScriptExport]
+            public record PingDto(int Id);
+            """;
+
+        var projectDir = Path.Combine(_root, "project");
+        Directory.CreateDirectory(projectDir);
+
+        var run = GeneratorTestHost.Run(source, new Dictionary<string, string>
+        {
+            ["projectdir"] = projectDir,
+            ["CSharpToTypeScript_WriteToDisk"] = "false",
+        });
+
+        Assert.Empty(run.RunResult.Diagnostics);
+        Assert.Single(run.Outputs);
+        Assert.Equal(DefaultOutputPath, run.Outputs.Single().Path);
+        Assert.Contains("PingDto", run.Output(DefaultOutputPath).Content);
+        Assert.False(File.Exists(Path.Combine(projectDir, "Generated", "types.ts")));
+    }
+
+    [Fact]
     public void Run_ProjectDirParentIsFile_ReportsCsts003AndStillAddsSource()
     {
         const string source = """
