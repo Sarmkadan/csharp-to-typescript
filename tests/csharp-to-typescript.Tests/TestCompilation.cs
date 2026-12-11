@@ -47,6 +47,9 @@ internal static class TestCompilation
         yield return MetadataReference.CreateFromFile(Assembly.Load("System.Runtime").Location);
         yield return MetadataReference.CreateFromFile(Assembly.Load("System.Collections").Location);
         yield return MetadataReference.CreateFromFile(Assembly.Load("System.Linq").Location);
+        yield return MetadataReference.CreateFromFile(Assembly.Load("System.Collections.Immutable").Location);
+        // Uri is implemented in System.Private.Uri; without this reference it resolves to an error type.
+        yield return MetadataReference.CreateFromFile(typeof(Uri).Assembly.Location);
         // The generator assembly targets netstandard2.0, so its attribute base type is forwarded through netstandard.
         yield return MetadataReference.CreateFromFile(Assembly.Load("netstandard").Location);
     }
